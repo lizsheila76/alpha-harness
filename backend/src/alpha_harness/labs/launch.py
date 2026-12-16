@@ -22,6 +22,7 @@ from ..schemas import Out
 from . import scheduler, search
 from .params import (
     CORRELATION_BREAKER,
+    DECAY_SWEEP,
     GA_SAMPLER,
     POWER_POOL_SAMPLER,
     SEARCH_SAMPLER,
@@ -29,6 +30,7 @@ from .params import (
     SUPER_LAB,
     TASK_SAMPLERS,
     TEMPLATE_SAMPLER,
+    TRUNCATION_SWEEP,
 )
 
 if TYPE_CHECKING:
@@ -53,6 +55,8 @@ _TASKS: dict[str, tuple[str, str]] = {
     POWER_POOL_SAMPLER: ("power-pool", "sharpe"),
     SETTINGS_SAMPLER: ("settings-sampler", "sharpe"),
     CORRELATION_BREAKER: ("correlation-breaker", "sharpe"),
+    DECAY_SWEEP: ("decay-sweep", "sharpe"),
+    TRUNCATION_SWEEP: ("truncation-sweep", "sharpe"),
     SUPER_LAB: ("super-alpha", "sharpe"),
 }
 

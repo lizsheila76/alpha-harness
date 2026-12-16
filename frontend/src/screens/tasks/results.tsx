@@ -7,13 +7,13 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeftIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
 import { DASH, fmt } from '@/lib/format'
 import { useRefetchOn } from '@/lib/ws'
+import { useDatasetTree } from '@/screens/data/dataset-chips'
 import { DetailSheet } from '@/screens/pool/detail'
 import { AstInspector } from '@/screens/pool/shared'
 import { AlphaPane } from '@/screens/tasks/alpha-pane'
@@ -30,6 +30,7 @@ import {
   SETTING_COLUMNS,
   setting,
   TRUNCATION,
+  TRUNCATION_SWEEP as TRUNCATION_SWEEP_COLUMN,
   taskStatus,
   WARNING_COUNT,
 } from '@/screens/tasks/columns'
@@ -41,10 +42,20 @@ const LIMIT = 2000
 
 const market = (r: RankedAlpha) => setting(r, 'region') || DASH
 
-const columns = (agent: boolean): Column<RankedAlpha>[] => [
+const DECAY_COLUMN: Column<RankedAlpha> = {
+  key: 'decay',
+  header: 'Decay',
+  width: 'minmax(64px,0.6fr)',
+  sortable: true,
+  cell: (r) => <span className="num">{setting(r, 'decay') || DASH}</span>,
+}
+
+const columns = (agent: boolean, sweep: boolean, decaySweep: boolean): Column<RankedAlpha>[] => [
   ALPHA_ID,
-  ...SETTING_COLUMNS,
-  ...(agent ? [TRUNCATION] : []),
+  ...SETTING_COLUMNS.map((column) =>
+    decaySweep && column.key === 'delay' ? DECAY_COLUMN : column,
+  ),
+  ...(sweep ? [TRUNCATION_SWEEP_COLUMN] : agent ? [TRUNCATION] : []),
   PROD_CORRELATION,
   WARNING_COUNT,
   FAILED_CHECKS,
@@ -180,6 +191,20 @@ export function TaskResultsScreen() {
 
   const tasks = useQuery({ queryKey: ['lab-tasks'], queryFn: labTasks.list })
   const task = tasks.data?.tasks.find((t) => t.id === id)
+  const datasetScope =
+    task?.region && task.delay != null && task.universe
+      ? {
+          instrumentType: 'EQUITY',
+          region: task.region,
+          delay: task.delay,
+          universe: task.universe,
+        }
+      : null
+  const { nameOf } = useDatasetTree(datasetScope)
+  const datasetNames = useMemo(
+    () => Object.fromEntries((task?.datasetIds ?? []).map((id) => [id, nameOf(id)])),
+    [task?.datasetIds, nameOf],
+  )
 
   const top = useQuery({
     queryKey: ['lab-tasks', id, 'results'],
@@ -380,9 +405,15 @@ export function TaskResultsScreen() {
       <AlphaPane
         title="Every Alpha"
         rows={rows}
-        columns={() => columns(Boolean(task?.truncationAgent))}
+        columns={() =>
+          columns(
+            Boolean(task?.truncationAgent),
+            task?.lab === 'truncation-sweep',
+            task?.lab === 'decay-sweep',
+          )
+        }
         compare={compareAlphas}
-        poolColumnAfter="investability"
+        poolColumnAfter={task?.lab === 'truncation-sweep' ? 'truncation' : 'investability'}
         sort={sort}
         onSort={setSort}
         loading={top.isPending}
@@ -391,6 +422,11 @@ export function TaskResultsScreen() {
         onOpenAlpha={setAlphaId}
         activeAlphaId={alphaId}
         regionFilter={regionFilter}
+        datasetNames={datasetNames}
+        datasetIds={task?.datasetIds ?? []}
+        datasetTaskId={id}
+        showConfidenceScore
+        scoreCohortMayBePartial={rows.length >= LIMIT}
       />
 
       <CheckSets rows={rows} />

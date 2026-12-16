@@ -45,8 +45,55 @@ export const competitions = {
 export const today = {
   /** The first screen in one call. Scope defaults to USA / D1 / TOP3000. */
   get: (scope?: Partial<Scope>) => http.get<Today>(`/api/today${scopeQs(scope)}`),
+  /** Submitted Alpha counts for the current BRAIN day. */
+  submissions: () =>
+    http.get<{
+      regular: number
+      regularLimit: number
+      superAlpha: number
+      superAlphaLimit: number
+      resetsInSeconds: number
+      total: number
+      alphas: {
+        alphaId: string
+        name: string | null
+        type: string | null
+        status: string | null
+        dateSubmitted: string | null
+      }[]
+      truncated: boolean
+    }>('/api/today/submissions'),
   /** The header clocks. Cheap. */
   bar: () => http.get<BarStatus>('/api/today/bar'),
+}
+
+export interface ConsultantQuarter {
+  quarter?: { name?: string | null; startDate?: string | null; endDate?: string | null } | null
+  alphaCount?: number | null
+  pyramidCount?: number | null
+  combinedAlphaPerformance?: number | null
+  combinedSelectedAlphaPerformance?: number | null
+  combinedPowerPoolAlphaPerformance?: number | null
+  combinedOsmosisPerformance?: number | null
+  [key: string]: unknown
+}
+
+export interface ConsultantSummary {
+  performance?: {
+    current?: ConsultantQuarter | null
+    previous?: ConsultantQuarter | null
+    history?: ConsultantQuarter[] | null
+    [key: string]: unknown
+  } | null
+  osmosis?: Record<string, unknown>[] | null
+  [key: string]: unknown
+}
+
+export const consultant = {
+  /** Quarter-by-quarter consultant metrics from BRAIN. */
+  summary: () => http.get<ConsultantSummary>('/api/consultant/summary'),
+  /** Themes available to this account, including their descriptions. */
+  themes: () => http.get<Schemas['ConsultantThemes']>('/api/consultant/themes'),
 }
 
 export const auth = {

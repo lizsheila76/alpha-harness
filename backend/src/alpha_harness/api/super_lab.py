@@ -1,7 +1,8 @@
 """Super Alpha Lab: one form, one task of SuperAlphas from your own submitted Alphas."""
 
 import asyncio
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import Field
@@ -31,6 +32,9 @@ class Recipe(Out):
     code: str = Field(min_length=1, max_length=2000)
 
 
+SelectionExpression = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
 class SuperTask(Out):
     region: str
     delay: int
@@ -47,13 +51,15 @@ class SuperTask(Out):
     #: ``BOTH`` runs every pairing under each Component Activation.
     activation: Literal["IS", "OS", "BOTH"] = "BOTH"
     cores: int = Field(default=MAX_CORES, ge=1, le=MAX_CORES)
-    custom_selections: list[Recipe] = Field(default_factory=list, max_length=MAX_CUSTOM_RECIPES)
+    selection_expressions: list[SelectionExpression] = Field(
+        default_factory=list, max_length=MAX_CUSTOM_RECIPES
+    )
     custom_combos: list[Recipe] = Field(default_factory=list, max_length=MAX_CUSTOM_RECIPES)
     run: bool = False
 
 
 class SuperPlan(Out):
-    selections: list[Recipe]
+    selection_expressions: list[str]
     combos: list[Recipe]
     universes: list[str]
     selected_universes: list[str]
@@ -88,6 +94,8 @@ class SubmittedExpression(Out):
     code: str
     used_by: int
     sources: list[str]
+    last_used_at: datetime | None
+    region: str | None
 
 
 class SubmittedExpressions(Out):
@@ -103,8 +111,8 @@ def _recipe_name(name: str | None, alpha_id: str, expression_type: str) -> str:
 
 
 async def _submitted_expressions(endpoints: BrainEndpoints) -> SubmittedExpressions:
-    selections: dict[str, tuple[str, int, list[str]]] = {}
-    combos: dict[str, tuple[str, int, list[str]]] = {}
+    selections: dict[str, tuple[str, int, list[str], datetime | None, str | None]] = {}
+    combos: dict[str, tuple[str, int, list[str], datetime | None, str | None]] = {}
     offset = 0
     truncated = False
     omitted = 0
@@ -129,7 +137,14 @@ async def _submitted_expressions(endpoints: BrainEndpoints) -> SubmittedExpressi
         candidates = [alpha for alpha in candidates if alpha.type == SimulationType.SUPER]
 
         async def complete(alpha: Alpha) -> Alpha:
-            if alpha.selection and alpha.selection.code and alpha.combo and alpha.combo.code:
+            if (
+                alpha.selection
+                and alpha.selection.code
+                and alpha.combo
+                and alpha.combo.code
+                and alpha.settings
+                and alpha.date_submitted
+            ):
                 return alpha
             async with semaphore:
                 return await endpoints.get_alpha(alpha.id)
@@ -137,29 +152,43 @@ async def _submitted_expressions(endpoints: BrainEndpoints) -> SubmittedExpressi
         full_alphas = await asyncio.gather(*(complete(alpha) for alpha in candidates))
         for alpha in full_alphas:
             source = alpha.id
+            last_used_at = alpha.date_submitted
+            region = alpha.settings.region if alpha.settings else None
             if alpha.selection and (code := alpha.selection.code):
                 if len(code) <= 2000:
-                    name, count, sources = selections.get(
-                        code,
-                        (_recipe_name(alpha.name, alpha.id, "selection"), 0, []),
+                    is_first = code not in selections
+                    name, count, sources, previous_date, previous_region = selections.get(
+                        code, (_recipe_name(alpha.name, alpha.id, "selection"), 0, [], None, None)
+                    )
+                    is_latest = is_first or (
+                        last_used_at is not None
+                        and (previous_date is None or last_used_at > previous_date)
                     )
                     selections[code] = (
                         name,
                         count + 1,
-                        sources or [source],
+                        [source] if is_latest else sources,
+                        last_used_at if is_latest else previous_date,
+                        region if is_latest else previous_region,
                     )
                 else:
                     omitted += 1
             if alpha.combo and (code := alpha.combo.code):
                 if len(code) <= 2000:
-                    name, count, sources = combos.get(
-                        code,
-                        (_recipe_name(alpha.name, alpha.id, "combo"), 0, []),
+                    is_first = code not in combos
+                    name, count, sources, previous_date, previous_region = combos.get(
+                        code, (_recipe_name(alpha.name, alpha.id, "combo"), 0, [], None, None)
+                    )
+                    is_latest = is_first or (
+                        last_used_at is not None
+                        and (previous_date is None or last_used_at > previous_date)
                     )
                     combos[code] = (
                         name,
                         count + 1,
-                        sources or [source],
+                        [source] if is_latest else sources,
+                        last_used_at if is_latest else previous_date,
+                        region if is_latest else previous_region,
                     )
                 else:
                     omitted += 1
@@ -173,12 +202,38 @@ async def _submitted_expressions(endpoints: BrainEndpoints) -> SubmittedExpressi
 
     return SubmittedExpressions(
         selections=[
-            SubmittedExpression(name=name, code=code, used_by=count, sources=sources)
-            for code, (name, count, sources) in selections.items()
+            SubmittedExpression(
+                name=name,
+                code=code,
+                used_by=count,
+                sources=sources,
+                last_used_at=last_used_at,
+                region=region,
+            )
+            for code, (name, count, sources, last_used_at, region) in sorted(
+                selections.items(),
+                key=lambda item: (
+                    item[1][3].timestamp() if item[1][3] is not None else float("-inf")
+                ),
+                reverse=True,
+            )
         ],
         combos=[
-            SubmittedExpression(name=name, code=code, used_by=count, sources=sources)
-            for code, (name, count, sources) in combos.items()
+            SubmittedExpression(
+                name=name,
+                code=code,
+                used_by=count,
+                sources=sources,
+                last_used_at=last_used_at,
+                region=region,
+            )
+            for code, (name, count, sources, last_used_at, region) in sorted(
+                combos.items(),
+                key=lambda item: (
+                    item[1][3].timestamp() if item[1][3] is not None else float("-inf")
+                ),
+                reverse=True,
+            )
         ],
         truncated=truncated,
         omitted=omitted,
@@ -195,26 +250,13 @@ def _activations(choice: str) -> list[str]:
     return ["IS", "OS"] if choice == "BOTH" else [choice]
 
 
-def _selection_code(code: str, limit: int) -> str:
-    cap = super_alpha.OPERATOR_LIMIT // limit
-    return f"(operator_count <= {cap}) * max(0, ({code.strip()}))"
-
-
-def _recipes(body: SuperTask) -> tuple[list[super_alpha.Recipe], list[super_alpha.Recipe]]:
-    selections: list[super_alpha.Recipe] = []
+def _combos(body: SuperTask) -> list[super_alpha.Recipe]:
     combos: list[super_alpha.Recipe] = []
-    for index, recipe in enumerate(body.custom_selections, 1):
-        selections.append(
-            super_alpha.Recipe(
-                f"Custom selection {index} · {recipe.name}",
-                _selection_code(recipe.code, body.selection_limit),
-            )
-        )
     for index, recipe in enumerate(body.custom_combos, 1):
         combos.append(
             super_alpha.Recipe(f"Custom combo {index} · {recipe.name}", recipe.code.strip())
         )
-    return selections, combos
+    return combos
 
 
 @router.post("/selection")
@@ -239,7 +281,8 @@ async def run_selection(body: SelectionRun, state: State) -> SelectionCount:
 async def plan(body: SuperTask, state: State) -> SuperPlan:
     """What a task with these settings would run, without running anything."""
     activations = _activations(body.activation)
-    selections, combos = _recipes(body)
+    selections = body.selection_expressions
+    combos = _combos(body)
     schema = await state.metadata.cached_settings_schema()
     legal = legal_choices(schema, body.region, body.delay)
     universes = await synced_universes(
@@ -268,7 +311,7 @@ async def plan(body: SuperTask, state: State) -> SuperPlan:
     if not selected_investability:
         problems.append("Choose at least one Investability.")
     return SuperPlan(
-        selections=[Recipe(name=r.name, code=r.code) for r in selections],
+        selection_expressions=selections,
         combos=[Recipe(name=r.name, code=r.code) for r in combos],
         universes=universes,
         selected_universes=selected_universes,
@@ -298,7 +341,8 @@ async def add_task(body: SuperTask, state: State) -> AddedTask:
     """Write every pairing as a SuperAlpha simulation, and queue the task when ``run``."""
     if body.region == "ALL":
         raise refuse(422, "region_agnostic", "SuperAlphas combine Alphas of one region.")
-    selections, combos = _recipes(body)
+    selections = body.selection_expressions
+    combos = _combos(body)
     if not selections or not combos:
         raise refuse(
             422,
@@ -351,7 +395,7 @@ async def add_task(body: SuperTask, state: State) -> AddedTask:
         test_period=body.test_period,
         investability=selected_investability,
         activations=_activations(body.activation),
-        selection_recipes=selections,
+        selection_expressions=selections,
         combo_recipes=combos,
     )
     return await add_study(

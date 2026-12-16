@@ -17,10 +17,30 @@ export type AlphaStats = Schemas['AlphaStats']
 export type AlphaYear = Schemas['AlphaYear']
 export type AlphaLineage = Schemas['AlphaLineage']
 export type AlphaProperties = Schemas['AlphaProperties']
+export type FocusSimulationAccepted = Schemas['FocusSimulationAccepted']
+export type SimulationRow = Schemas['SimulationRow']
+
+export type Stage2BulkOutcome = {
+  alphaId: string
+  recordId: number
+  status: string
+  alphaIdResult: string | null
+}
+
+export type Stage2BulkAccepted = {
+  outcomes: Stage2BulkOutcome[]
+}
 /** The Portfolio page's result shape, over a book of one — see `/api/alphas/{id}/after-cost`. */
 export type AfterCost = Schemas['PortfolioResult']
 
 export type CorrelationKind = 'self' | 'power-pool' | 'prod'
+
+export type FocusSimulationInput = {
+  mode: 'FULL' | 'QUICK'
+  reserveCore: boolean
+  task?: string
+  settings: Record<string, unknown>
+} & ({ regular: string } | { selection: string; combo: string })
 
 /** `cached: false` only answers a `cached` read that found nothing kept. */
 export type Kept<T> = (T & { cached: true; fetchedAt: string }) | { cached: false }
@@ -46,10 +66,23 @@ export const notApplicable = (error: unknown) =>
   error instanceof ApiError && [410, 412].includes(Number(error.body['platformStatus']))
 
 export const alpha = {
+  preview: (alphaId: string) => http.get<AlphaInfo>(`/api/alphas/${id(alphaId)}/preview`),
   page: (alphaId: string, refresh = false) =>
     http.get<AlphaView>(`/api/alphas/${id(alphaId)}/page${qs({ refresh: refresh || null })}`),
   save: (alphaId: string, body: AlphaProperties) =>
     http.patch<AlphaInfo>(`/api/alphas/${id(alphaId)}`, body),
+  simulate: (alphaId: string, body: FocusSimulationInput) =>
+    http.post<FocusSimulationAccepted>(`/api/alphas/${id(alphaId)}/simulate`, body),
+  createStage2Task: (cores: number) =>
+    http.post<{ task: string }>('/api/alphas/stage2-task', { cores }),
+  simulateStage2Bulk: (task: string, alphaIds: string[]) =>
+    http.post<Stage2BulkAccepted>('/api/alphas/stage2-task/simulate', {
+      task,
+      alphaIds,
+    }),
+  releaseStage2Task: (task: string) =>
+    http.del<{ released: boolean }>(`/api/alphas/stage2-task/${encodeURIComponent(task)}`),
+  simulation: (recordId: number) => http.get<SimulationRow>(`/api/simulations/records/${recordId}`),
   correlation: (alphaId: string, kind: CorrelationKind, mode: Read) =>
     http.get<Correlation>(`/api/alphas/${id(alphaId)}/correlations/${kind}${read(mode)}`),
   performance: (alphaId: string, mode: Read) =>

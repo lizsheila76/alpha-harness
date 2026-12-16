@@ -10,6 +10,7 @@ import {
   SparklesIcon,
   TriangleIcon,
   TrophyIcon,
+  WalletCardsIcon,
   WrenchIcon,
 } from 'lucide-react'
 
@@ -44,7 +45,11 @@ export const LAB_TABS = [
 export const TOOL_TABS = [
   { tab: 'settings-sampler', label: 'Settings Sampler', to: '/tools/settings-sampler' },
   { tab: 'submission-planner', label: 'Submission Planner', to: '/tools/submission-planner' },
+  { tab: 'osmosis-allocator', label: 'Osmosis Allocator', to: '/tools/osmosis-allocator' },
   { tab: 'correlation-breaker', label: 'Correlation Breaker', to: '/tools/correlation-breaker' },
+  { tab: 'decay-sweep', label: 'Decay Sweep', to: '/tools/decay-sweep' },
+  { tab: 'truncation-sweep', label: 'Truncation Sweep', to: '/tools/truncation-sweep' },
+  { tab: 'focused-simulation', label: 'Focused Simulation', to: '/tools/focused-simulation' },
 ] as const
 
 /** `group` heads a run of items in the sidebar; empty sits above every heading. An item's
@@ -112,6 +117,12 @@ export const NAV = [
     group: 'BRAIN',
     label: 'Pyramids',
     icon: TriangleIcon,
+  },
+  {
+    to: '/payments',
+    group: 'BRAIN',
+    label: 'Payments',
+    icon: WalletCardsIcon,
   },
   {
     to: '/sync',

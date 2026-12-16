@@ -10,6 +10,7 @@ import contextlib
 import itertools
 import json
 import math
+import re
 from typing import Annotated, Any, Literal
 
 import structlog
@@ -33,9 +34,11 @@ from ..labs import scheduler, search
 from ..labs.objectives import FAILURE, OBJECTIVES, StudyNotFoundError
 from ..labs.params import (
     CORRELATION_BREAKER,
+    DECAY_SWEEP,
     SETTINGS_SAMPLER,
     TASK_SAMPLERS,
     TEMPLATE_SAMPLER,
+    TRUNCATION_SWEEP,
     task_params,
 )
 from ..labs.study import ranked
@@ -52,7 +55,7 @@ router = APIRouter(prefix="/api/lab-tasks", tags=["lab-tasks"])
 
 #: Labs that vary settings around one fixed expression, so ``template_source`` is that
 #: expression rather than a skeleton to search.
-ONE_EXPRESSION = frozenset({SETTINGS_SAMPLER, CORRELATION_BREAKER})
+ONE_EXPRESSION = frozenset({SETTINGS_SAMPLER, CORRELATION_BREAKER, DECAY_SWEEP, TRUNCATION_SWEEP})
 
 #: Where a task can be run from: never started, paused, or failed. A failed task may have
 #: sent simulations that finished after it stopped; running it again scores them.
@@ -103,6 +106,8 @@ class LabTask(Out):
     #: Settings Sampler only: what the sweep holds fixed, and where it came from.
     alpha_id: str | None = None
     markets: int | None = None
+    decays: list[int] = Field(default_factory=list)
+    truncations: list[float] = Field(default_factory=list)
     truncation: float | None = None
     #: Settings Sampler: truncation set per market by the Truncation Agent.
     truncation_agent: bool = False
@@ -165,6 +170,7 @@ class RankedAlpha(Out):
     alpha_id: str | None
     color: str | None = None
     expression: str | None
+    dataset_ids: list[str] = Field(default_factory=list)
     settings: dict[str, Any] | None
     value: float
     sharpe: float | None
@@ -187,6 +193,8 @@ class RankedAlpha(Out):
     #: The highest correlation with any consultant Alpha in production, which BRAIN wants
     #: below 0.7. Null until BRAIN has been asked: it limits these checks per hour.
     prod_correlation: float | None = None
+    #: Whether BRAIN attached its Power Pool correlation check to this Alpha.
+    power_pool: bool = False
     feasible: bool | None
     failed_checks: list[str]
     #: Of ``failed_checks``, those that gate submission. A check BRAIN fails for a reason
@@ -218,6 +226,7 @@ class AlphaIds(BaseModel):
     """An explicit set of Alphas, for the panes that are not one task's results."""
 
     alpha_ids: list[str] = Field(min_length=1, max_length=20_000, alias="alphaIds")
+    refresh_existing: bool = Field(default=False, alias="refreshExisting")
 
     model_config = {"populate_by_name": True}
 
@@ -290,6 +299,26 @@ async def _one(state: Any, task_id: int) -> Study:
     if row is None or row.sampler not in TASK_SAMPLERS:
         raise StudyNotFoundError(task_id)
     return row
+
+
+async def _datasets_used(state: Any, expression: str | None, candidates: list[str]) -> list[str]:
+    """The datasets an expression actually reads, among the task's chosen datasets."""
+    if not expression or not candidates:
+        return []
+    fields = set(re.findall(r"[A-Za-z0-9_]+", expression))
+    placeholders = ", ".join("?" for _ in candidates)
+    rows = await state.catalog.query(
+        f"SELECT DISTINCT field_id, dataset_id FROM data_field "  # noqa: S608
+        f"WHERE dataset_id IN ({placeholders})",
+        candidates,
+    )
+    found = {
+        str(row["dataset_id"])
+        for row in rows
+        if row.get("dataset_id") is not None
+        and str(row["field_id"]) in fields
+    }
+    return sorted(found)
 
 
 async def _progress(state: Any, ids: list[int]) -> dict[int, dict[str, Any]]:
@@ -401,6 +430,8 @@ def _task(row: Study, progress: dict[str, Any]) -> LabTask:
             "decay": params.get("decay"),
             "alphaId": params.get("alphaId"),
             "markets": params.get("markets"),
+            "decays": params.get("decays") or [],
+            "truncations": params.get("truncations") or [],
             "truncation": params.get("truncation"),
             "truncationAgent": bool(params.get("truncationAgent")),
             "nanHandling": params.get("nanHandling"),
@@ -566,17 +597,18 @@ async def _prod_correlations(
 @router.post("/prod-correlation", status_code=202)
 async def check_prod_correlation(body: AlphaIds, state: State) -> WorkflowStarted:
     """Ask BRAIN for the Production Correlation of each unsubmitted Alpha here it has not given
-    one for, in the order sent. BRAIN limits these checks per hour, so a long list waits that
-    out and takes hours. No simulation quota."""
+    one for, in the order sent. With ``refresh_existing``, refresh every requested unsubmitted
+    Alpha instead. BRAIN limits these checks per hour, so a long list waits that out and takes
+    hours. No simulation quota."""
     alpha_ids = list(dict.fromkeys(body.alpha_ids))
+    refresh_existing = body.refresh_existing
 
     async def work(task: Task) -> str:
         stored = await state.alphas.by_ids(alpha_ids)
         checks = {a: checks_of(r.get("checks")) for a, r in stored.items()}
         known = await _prod_correlations(state, list(stored), checks)
-        wanted = [
-            a for a in alpha_ids if a in stored and not is_submitted(stored[a]) and a not in known
-        ]
+        eligible = [a for a in alpha_ids if a in stored and not is_submitted(stored[a])]
+        wanted = eligible if refresh_existing else [a for a in eligible if a not in known]
         failed = 0
         for done, alpha_id in enumerate(wanted):
             progress = f"{done} of {len(wanted)}"
@@ -799,10 +831,45 @@ async def top(
                 "testSharpe": (stored.get(r["alphaId"]) or {}).get("test_sharpe"),
                 "testFitness": (stored.get(r["alphaId"]) or {}).get("test_fitness"),
                 "prodCorrelation": prod.get(r["alphaId"]),
+                "powerPool": power_pool.is_power_pool(stored.get(r["alphaId"])),
                 "submitted": is_submitted(stored.get(r["alphaId"])),
             }
         )
         for r in ranked(best, current)
+    ]
+
+
+@router.get("/{task_id}/dataset-trials")
+async def dataset_trials(
+    task_id: int,
+    state: State,
+    dataset_id: Annotated[str, Query(min_length=1)],
+) -> list[int]:
+    """Trial IDs in this task whose expressions use a field in the selected dataset."""
+    task = await _one(state, task_id)
+    if dataset_id not in (task.sampler_params or {}).get("datasetIds", []):
+        raise refuse(400, "dataset_not_selected", "That dataset was not selected for this task.")
+    field_rows = await state.catalog.query(
+        "SELECT DISTINCT field_id FROM data_field WHERE dataset_id = ?", [dataset_id]
+    )
+    field_ids = {str(row["field_id"]) for row in field_rows}
+    if not field_ids:
+        return []
+
+    async with state.db.session() as session:
+        trials = (
+            await session.execute(
+                select(Trial.id, Trial.expression).where(
+                    Trial.study_id == task_id,
+                    Trial.state == TrialState.COMPLETE,
+                    or_(Trial.generation.is_(None), Trial.generation != 0),
+                )
+            )
+        ).tuples()
+    return [
+        trial_id
+        for trial_id, expression in trials
+        if expression and field_ids.intersection(re.findall(r"[A-Za-z0-9_]+", expression))
     ]
 
 
@@ -969,6 +1036,7 @@ async def submittable_alphas(state: State) -> list[TaskAlpha]:
     current = {a: checks_of(r.get("checks")) for a, r in stored.items() if r.get("checks")}
     prod = await _prod_correlations(state, list(stored), current)
     by_trial = {t.id: t.study_id for t in trials}
+    dataset_cache: dict[tuple[str, tuple[str, ...]], list[str]] = {}
     out: list[TaskAlpha] = []
     seen: set[str] = set()
     for r in ranked(trials, current):
@@ -978,6 +1046,13 @@ async def submittable_alphas(state: State) -> list[TaskAlpha]:
         seen.add(alpha_id)
         task = tasks[by_trial[r["trialId"]]]
         vault = stored.get(alpha_id) or {}
+        expression = r.get("expression")
+        candidates = tuple(sorted(set((task.sampler_params or {}).get("datasetIds") or [])))
+        dataset_key = (str(expression or ""), candidates)
+        if dataset_key not in dataset_cache:
+            dataset_cache[dataset_key] = await _datasets_used(
+                state, expression, list(candidates)
+            )
         out.append(
             TaskAlpha.model_validate(
                 r
@@ -989,6 +1064,7 @@ async def submittable_alphas(state: State) -> list[TaskAlpha]:
                     "testFitness": vault.get("test_fitness"),
                     "prodCorrelation": prod.get(alpha_id),
                     "submitted": is_submitted(vault),
+                    "datasetIds": dataset_cache[dataset_key],
                     "taskId": task.id,
                     "taskName": task.label
                     or task.template_name

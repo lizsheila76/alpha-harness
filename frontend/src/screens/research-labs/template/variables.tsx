@@ -88,6 +88,7 @@ export function VariablesPanel({
   names,
   defs,
   given,
+  recentVariables,
   infos,
   scope,
   presets,
@@ -101,6 +102,8 @@ export function VariablesPanel({
   defs: Record<string, VariableDef | null>
   /** The names defined here rather than by default. */
   given: ReadonlySet<string>
+  /** Last definitions used, offered when a template has no explicit definition. */
+  recentVariables: Record<string, VariableDef>
   infos: Map<string, VariableInfo>
   /** The market, as one of its universes, for the catalog's own queries. */
   scope: Scope | null
@@ -111,7 +114,7 @@ export function VariablesPanel({
   onMoreFilters: (name: string, variable: FieldsVariable) => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
-  const { tree, nameOf, ready } = useDatasetTree(scope)
+  const { tree, nameOf, underutilizedIds, ready } = useDatasetTree(scope)
 
   return (
     <Panel
@@ -141,7 +144,11 @@ export function VariablesPanel({
                       {info?.operator && <Badge tone="outline">Operator</Badge>}
                       {def && !given.has(name) && (
                         <span className="text-body-compact text-ink-subtle">
-                          {def.kind === 'values' ? 'Preset' : 'Named after its datasets'}
+                          {recentVariables[name] !== undefined
+                            ? 'Last used'
+                            : def.kind === 'values'
+                              ? 'Preset'
+                              : 'Named after its datasets'}
                         </span>
                       )}
                     </div>
@@ -151,6 +158,7 @@ export function VariablesPanel({
                       scope={scope}
                       tree={tree}
                       nameOf={nameOf}
+                      underutilizedIds={underutilizedIds}
                       ready={ready}
                     />
                   </div>
@@ -178,6 +186,7 @@ export function VariablesPanel({
           name={editing}
           initial={defs[editing] ?? null}
           given={given.has(editing)}
+          recentlyUsed={recentVariables[editing] !== undefined && !given.has(editing)}
           info={infos.get(editing)}
           scope={scope}
           presets={presets}
@@ -200,6 +209,7 @@ function Summary({
   scope,
   tree,
   nameOf,
+  underutilizedIds,
   ready,
 }: {
   def: VariableDef | null
@@ -207,6 +217,7 @@ function Summary({
   scope: Scope | null
   tree: ReturnType<typeof useDatasetTree>['tree']
   nameOf: (id: string) => string
+  underutilizedIds: ReadonlySet<string>
   ready: boolean
 }) {
   if (!def)
@@ -221,7 +232,13 @@ function Summary({
   const narrowed = describeFilter({ ...def.filter, field_types: [] }, scope?.region ?? '')
   return (
     <div className="flex flex-col gap-1.5">
-      <DatasetChips tree={tree} value={def.dataset_ids} nameOf={nameOf} ready={ready} />
+      <DatasetChips
+        tree={tree}
+        value={def.dataset_ids}
+        nameOf={nameOf}
+        underutilizedIds={underutilizedIds}
+        ready={ready}
+      />
       <span className="text-body-compact text-ink-subtle">
         {[
           types.map((t) => TYPE_LABELS[t as FieldType] ?? t).join(' and '),
@@ -276,6 +293,7 @@ function VariableEditor({
   name,
   initial,
   given,
+  recentlyUsed,
   info,
   scope,
   presets,
@@ -287,6 +305,7 @@ function VariableEditor({
   name: string
   initial: VariableDef | null
   given: boolean
+  recentlyUsed: boolean
   info: VariableInfo | undefined
   scope: Scope | null
   presets: Record<string, string>
@@ -376,7 +395,8 @@ function VariableEditor({
             label="Values"
             hint={
               'Separated by commas: numbers, groups, operator names, or whole expressions ' +
-              'such as bucket(rank(cap), range="0, 1, 0.1").'
+              'such as bucket(rank(cap), range="0, 1, 0.1").' +
+              (recentlyUsed ? ' Last used values restored; edit them here as usual.' : '')
             }
           >
             <Textarea
@@ -463,6 +483,13 @@ function FieldsChoice({
     queryFn: () => catalog.datasets(scope),
   })
   const names = useMemo(() => datasetNames(datasets.data ?? []), [datasets.data])
+  const underutilizedIds = useMemo(
+    () =>
+      new Set(
+        (datasets.data ?? []).filter((row) => row.underutilized).map((row) => row.dataset_id),
+      ),
+    [datasets.data],
+  )
   const byType = new Map(counts.data?.types.map((t) => [t.id, t.n]))
   const matching = datasetIds.length
     ? types.reduce((sum, t) => sum + (byType.get(t) ?? 0), 0)
@@ -539,6 +566,7 @@ function FieldsChoice({
           source={source.data}
           counts={counts.data}
           names={names}
+          underutilizedIds={underutilizedIds}
           value={datasetIds}
           onChange={setDatasetIds}
         />

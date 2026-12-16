@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS data_set (
     field_count       INTEGER,
     pyramid_multiplier DOUBLE,
     themes            VARCHAR,
+    underutilized     BOOLEAN,
     instrument_type   VARCHAR NOT NULL,
     region            VARCHAR NOT NULL,
     delay             INTEGER NOT NULL,
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS data_category (
 ALTER TABLE data_field ADD COLUMN IF NOT EXISTS region_coverage INTEGER;
 ALTER TABLE data_field ADD COLUMN IF NOT EXISTS date_coverage DOUBLE;
 ALTER TABLE data_field ADD COLUMN IF NOT EXISTS date_created DATE;
+ALTER TABLE data_set ADD COLUMN IF NOT EXISTS underutilized BOOLEAN;
 
 CREATE INDEX IF NOT EXISTS ix_field_tuple
     ON data_field (instrument_type, region, delay, universe);
@@ -107,6 +109,7 @@ CREATE INDEX IF NOT EXISTS ix_set_tuple
 CREATE TABLE IF NOT EXISTS alpha (
     alpha_id          VARCHAR PRIMARY KEY,
     expression        VARCHAR,
+    selection_expression VARCHAR,
     sim_type          VARCHAR,
     instrument_type   VARCHAR,
     region            VARCHAR,
@@ -131,6 +134,7 @@ CREATE TABLE IF NOT EXISTS alpha (
     checks            VARCHAR,
     fetched_at        TIMESTAMP
 );
+ALTER TABLE alpha ADD COLUMN IF NOT EXISTS selection_expression VARCHAR;
 
 -- Computed from alpha_pnl on demand, so it survives re-imports of the alpha row.
 ALTER TABLE alpha ADD COLUMN IF NOT EXISTS name VARCHAR;
@@ -238,6 +242,7 @@ DATASET_COLUMNS = (
     "field_count",
     "pyramid_multiplier",
     "themes",
+    "underutilized",
     "instrument_type",
     "region",
     "delay",
@@ -262,6 +267,7 @@ CATEGORY_COLUMNS = (
 ALPHA_COLUMNS = (
     "alpha_id",
     "expression",
+    "selection_expression",
     "sim_type",
     "instrument_type",
     "region",
@@ -330,6 +336,7 @@ _ARROW: dict[str, pa.DataType] = {
     "VARCHAR": pa.string(),
     "DOUBLE": pa.float64(),
     "INTEGER": pa.int32(),
+    "BOOLEAN": pa.bool_(),
     "DATE": pa.date32(),
     "TIMESTAMP": pa.timestamp("us", tz="UTC"),
 }

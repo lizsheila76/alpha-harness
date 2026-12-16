@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/alphas/stage2-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Stage2 Task
+         * @description Create a bounded scheduler task for a Stage 2 batch of Alpha simulations.
+         */
+        post: operations["create_stage2_task_api_alphas_stage2_task_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alphas/stage2-task/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate Stage2 Bulk
+         * @description Prepare and enqueue a Stage 2 batch as one engine operation.
+         */
+        post: operations["simulate_stage2_bulk_api_alphas_stage2_task_simulate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alphas/stage2-task/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Release Stage2 Task
+         * @description Stop granting new scheduler slots to a finished Stage 2 run.
+         */
+        delete: operations["release_stage2_task_api_alphas_stage2_task__task__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alphas/summary": {
         parameters: {
             query?: never;
@@ -162,6 +222,46 @@ export interface paths {
         get: operations["performance_api_alphas__alpha_id__performance_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alphas/{alpha_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview
+         * @description One Alpha's properties and checks, without fetching its performance series.
+         */
+        get: operations["preview_api_alphas__alpha_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alphas/{alpha_id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate Alpha
+         * @description Queue edited Alpha expressions and settings without changing the saved Alpha.
+         */
+        post: operations["simulate_alpha_api_alphas__alpha_id__simulate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -688,6 +788,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/consultant/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Allocations
+         * @description Read scope totals, or a single scope's submitted Alpha assignments from BRAIN.
+         *
+         *     Quality and expression diversity are enriched from the local vault, which avoids one
+         *     additional platform request per Alpha.
+         */
+        get: operations["allocations_api_consultant_allocations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consultant/allocations/{alpha_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Osmosis Points
+         * @description Update one submitted Alpha's Osmosis points after client-side review.
+         */
+        patch: operations["update_osmosis_points_api_consultant_allocations__alpha_id__patch"];
+        trace?: never;
+    };
+    "/api/consultant/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description Return BRAIN's consultant summary unchanged; its response schema is undocumented.
+         */
+        get: operations["summary_api_consultant_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/consultant/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Themes
+         * @description Themes available to this account, with their descriptions.
+         */
+        get: operations["themes_api_consultant_themes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evolution-lab/options": {
         parameters: {
             query?: never;
@@ -882,8 +1065,9 @@ export interface paths {
         /**
          * Check Prod Correlation
          * @description Ask BRAIN for the Production Correlation of each unsubmitted Alpha here it has not given
-         *     one for, in the order sent. BRAIN limits these checks per hour, so a long list waits that
-         *     out and takes hours. No simulation quota.
+         *     one for, in the order sent. With ``refresh_existing``, refresh every requested unsubmitted
+         *     Alpha instead. BRAIN limits these checks per hour, so a long list waits that out and takes
+         *     hours. No simulation quota.
          */
         post: operations["check_prod_correlation_api_lab_tasks_prod_correlation_post"];
         delete?: never;
@@ -978,6 +1162,26 @@ export interface paths {
          * @description Change a task's cores or simulations. Completed Template tasks can be extended.
          */
         patch: operations["change_api_lab_tasks__task_id__patch"];
+        trace?: never;
+    };
+    "/api/lab-tasks/{task_id}/dataset-trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dataset Trials
+         * @description Trial IDs in this task whose expressions use a field in the selected dataset.
+         */
+        get: operations["dataset_trials_api_lab_tasks__task_id__dataset_trials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/lab-tasks/{task_id}/name": {
@@ -1195,6 +1399,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/ollama/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ollama Status
+         * @description Check that the local Ollama server lists the model selected for this harness.
+         */
+        get: operations["ollama_status_api_llm_ollama_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/llm/prompts": {
         parameters: {
             query?: never;
@@ -1225,10 +1449,10 @@ export interface paths {
         };
         /**
          * Providers
-         * @description Every assistant that can answer, and how to get a free key for it.
+         * @description Every assistant that can answer, and how to connect to it.
          *
-         *     All of them are free and need no card — the assistant is optional here, so asking for
-         *     payment details would turn a convenience into a purchase decision.
+         *     Hosted choices have a free tier and Ollama runs locally — the assistant is optional here,
+         *     so asking for payment details would turn a convenience into a purchase decision.
          */
         get: operations["providers_api_llm_providers_get"];
         put?: never;
@@ -1251,6 +1475,26 @@ export interface paths {
          * @description What a provider's Key can reach, asked live. Costs no generation request.
          */
         get: operations["offered_models_api_llm_providers__provider__models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payment Overview
+         * @description Fetch payment feeds from BRAIN without storing account payment data locally.
+         */
+        get: operations["payment_overview_api_payments_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1557,6 +1801,26 @@ export interface paths {
          *     Safe by construction: a queued row has no platform id because nothing was sent.
          */
         delete: operations["drop_queue_api_simulations_queue_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/simulations/records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Simulation Record
+         * @description One simulation's saved state, including its terminal result.
+         */
+        get: operations["simulation_record_api_simulations_records__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1872,6 +2136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/today/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Submissions Today
+         * @description Regular and Super Alpha submissions since midnight on BRAIN's clock.
+         */
+        get: operations["submissions_today_api_today_submissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tools/correlation-breaker/preview": {
         parameters: {
             query?: never;
@@ -1908,6 +2192,46 @@ export interface paths {
          * @description Queue one simulation per chosen recipe, every one at the Alpha's own settings.
          */
         post: operations["breaker_task_api_tools_correlation_breaker_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tools/decay-sweep/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decay Sweep Preview
+         * @description Read the Alpha and its settings without spending simulation quota.
+         */
+        post: operations["decay_sweep_preview_api_tools_decay_sweep_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tools/decay-sweep/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decay Sweep Task
+         * @description Queue one simulation per decay, holding the Alpha's other settings fixed.
+         */
+        post: operations["decay_sweep_task_api_tools_decay_sweep_tasks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1993,6 +2317,46 @@ export interface paths {
          * @description Record that an Alpha was submitted on BRAIN, so later plans treat it as permanent.
          */
         post: operations["mark_submitted_api_tools_submission_planner_submitted_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tools/truncation-sweep/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Truncation Sweep Preview
+         * @description Read the Alpha and its settings without spending simulation quota.
+         */
+        post: operations["truncation_sweep_preview_api_tools_truncation_sweep_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tools/truncation-sweep/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Truncation Sweep Task
+         * @description Queue one simulation per truncation, holding the Alpha's other settings fixed.
+         */
+        post: operations["truncation_sweep_task_api_tools_truncation_sweep_tasks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2209,7 +2573,11 @@ export interface components {
             }[];
             /** Expression */
             expression: string | null;
+            /** Selectionexpression */
+            selectionExpression: string | null;
             settings: components["schemas"]["AlphaSettings"];
+            /** Type */
+            type: string | null;
         };
         /**
          * AlphaIds
@@ -2218,6 +2586,11 @@ export interface components {
         AlphaIds: {
             /** Alphaids */
             alphaIds: string[];
+            /**
+             * Refreshexisting
+             * @default false
+             */
+            refreshExisting: boolean;
         };
         /** AlphaInfo */
         AlphaInfo: {
@@ -2239,6 +2612,8 @@ export interface components {
             code: string | null;
             /** Color */
             color: string | null;
+            /** Combodescription */
+            comboDescription: string | null;
             /** Datafields */
             dataFields: string[] | null;
             /** Datecreated */
@@ -2259,6 +2634,10 @@ export interface components {
             operators: string[] | null;
             /** Powerpooloperators */
             powerPoolOperators: number | null;
+            /** Selectiondescription */
+            selectionDescription: string | null;
+            /** Selectionexpression */
+            selectionExpression: string | null;
             /** Settings */
             settings: {
                 [key: string]: unknown;
@@ -2376,10 +2755,14 @@ export interface components {
             category?: string | null;
             /** Color */
             color?: string | null;
+            /** Combodescription */
+            comboDescription?: string | null;
             /** Description */
             description?: string | null;
             /** Name */
             name?: string | null;
+            /** Selectiondescription */
+            selectionDescription?: string | null;
             /** Tags */
             tags?: string[];
         };
@@ -2652,6 +3035,26 @@ export interface components {
             queued: number;
             /** Remaining */
             remaining: number;
+        };
+        /** BasePaymentRecord */
+        BasePaymentRecord: {
+            /** Date */
+            date: string;
+            /** Regularalpha */
+            regularAlpha: number | null;
+            /** Superalpha */
+            superAlpha: number | null;
+        };
+        /** BasePayments */
+        BasePayments: {
+            /** Currency */
+            currency: string;
+            /** Periods */
+            periods: {
+                [key: string]: components["schemas"]["PaymentPeriod"];
+            };
+            /** Records */
+            records: components["schemas"]["BasePaymentRecord"][];
         };
         /**
          * BrainPayload
@@ -2937,6 +3340,26 @@ export interface components {
             /** Competitions */
             competitions: components["schemas"]["Competition"][];
         };
+        /** ConsultantTheme */
+        ConsultantTheme: {
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Recommendedarticles */
+            recommendedArticles?: components["schemas"]["ThemeArticle"][];
+            /** Recommendeddatasets */
+            recommendedDatasets?: components["schemas"]["ThemeDataset"][];
+            /** Requirements */
+            requirements: string | null;
+        };
+        /** ConsultantThemes */
+        ConsultantThemes: {
+            /** Themes */
+            themes: components["schemas"]["ConsultantTheme"][];
+        };
         /** CorrelatedPair */
         CorrelatedPair: {
             /** A */
@@ -3057,10 +3480,84 @@ export interface components {
             subcategory_id: string | null;
             /** Subcategory Name */
             subcategory_name: string | null;
+            /** Underutilized */
+            underutilized: boolean | null;
             /** User Count */
             user_count: number | null;
             /** Value Score */
             value_score: number | null;
+        };
+        /** DecaySweepPlan */
+        DecaySweepPlan: {
+            /** Alphaid */
+            alphaId: string;
+            /** Expression */
+            expression: string;
+            /** Maxcores */
+            maxCores: number;
+            /** Maxdecay */
+            maxDecay: number;
+            settings: components["schemas"]["DecaySweepSettings"];
+        };
+        /** DecaySweepPreviewRequest */
+        DecaySweepPreviewRequest: {
+            /** Alphaid */
+            alphaId: string;
+        };
+        /** DecaySweepRequest */
+        DecaySweepRequest: {
+            /** Alphaid */
+            alphaId: string;
+            /**
+             * Cores
+             * @default 8
+             */
+            cores: number;
+            /**
+             * Decayfrom
+             * @default 1
+             */
+            decayFrom: number;
+            /**
+             * Decayto
+             * @default 40
+             */
+            decayTo: number;
+            /**
+             * Parity
+             * @default any
+             * @enum {string}
+             */
+            parity: "any" | "even" | "odd";
+        };
+        /** DecaySweepSettings */
+        DecaySweepSettings: {
+            /** Decay */
+            decay: number;
+            /** Delay */
+            delay: number;
+            /** Maxposition */
+            maxPosition: string | null;
+            /** Maxtrade */
+            maxTrade: string | null;
+            /** Nanhandling */
+            nanHandling: string;
+            /** Neutralization */
+            neutralization: string;
+            /** Pasteurization */
+            pasteurization: string;
+            /** Region */
+            region: string;
+            /** Simulationmode */
+            simulationMode: string | null;
+            /** Testperiod */
+            testPeriod: string | null;
+            /** Truncation */
+            truncation: number;
+            /** Unithandling */
+            unitHandling: string;
+            /** Universe */
+            universe: string;
         };
         /** DropResult */
         DropResult: {
@@ -3106,6 +3603,8 @@ export interface components {
             slots: number;
             /** Slotsfree */
             slotsFree: number;
+            /** Slotsreserved */
+            slotsReserved: number;
             /** Slotsused */
             slotsUsed: number;
         };
@@ -3333,6 +3832,43 @@ export interface components {
             /** Vector Operators */
             vector_operators?: string[];
         };
+        /** FocusSimulationAccepted */
+        FocusSimulationAccepted: {
+            /** Recordid */
+            recordId: number;
+            /** Reserved */
+            reserved: boolean;
+            /** Status */
+            status: string;
+            /** Task */
+            task: string | null;
+        };
+        /** FocusSimulationRequest */
+        FocusSimulationRequest: {
+            /** Combo */
+            combo?: string | null;
+            /**
+             * Mode
+             * @default FULL
+             * @enum {string}
+             */
+            mode: "FULL" | "QUICK";
+            /** Regular */
+            regular?: string | null;
+            /**
+             * Reservecore
+             * @default true
+             */
+            reserveCore: boolean;
+            /** Selection */
+            selection?: string | null;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Task */
+            task?: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3525,6 +4061,8 @@ export interface components {
             datasetIds: string[];
             /** Decay */
             decay: number | null;
+            /** Decays */
+            decays?: number[];
             /** Delay */
             delay: number | null;
             /** Expression */
@@ -3596,6 +4134,8 @@ export interface components {
              * @default false
              */
             truncationAgent: boolean;
+            /** Truncations */
+            truncations?: number[];
             /** Universe */
             universe: string | null;
             /** Universes */
@@ -3721,6 +4261,19 @@ export interface components {
             /** Models */
             models: string[];
         };
+        /** OllamaStatus */
+        OllamaStatus: {
+            /** Error */
+            error: string | null;
+            /** Model */
+            model: string;
+            /** Modelavailable */
+            modelAvailable: boolean;
+            /** Reachable */
+            reachable: boolean;
+            /** Working */
+            working: boolean;
+        };
         /** OperatorDoc */
         OperatorDoc: {
             /** Category */
@@ -3747,6 +4300,100 @@ export interface components {
             maxSimulations: number;
             /** Vector */
             vector: string[];
+        };
+        /** OsmosisAllocations */
+        OsmosisAllocations: {
+            /** Candidates */
+            candidates: components["schemas"]["OsmosisCandidate"][];
+            /** Scopes */
+            scopes: components["schemas"]["OsmosisScope"][];
+            /** Total */
+            total: number;
+        };
+        /** OsmosisCandidate */
+        OsmosisCandidate: {
+            /** Alphaid */
+            alphaId: string;
+            /** Correlation */
+            correlation?: number | null;
+            /** Datafields */
+            dataFields?: string[];
+            /** Datesubmitted */
+            dateSubmitted: string | null;
+            /** Delay */
+            delay: number;
+            /** Drawdown */
+            drawdown: number | null;
+            /** Expression */
+            expression: string | null;
+            /** Investabilitysharpe */
+            investabilitySharpe: number | null;
+            /** Name */
+            name: string | null;
+            /** Neutralization */
+            neutralization: string | null;
+            /** Operators */
+            operators?: string[];
+            /** Osmosispoints */
+            osmosisPoints: number;
+            /** Pointsreported */
+            pointsReported: boolean;
+            /** Pyramids */
+            pyramids?: string[];
+            /** Region */
+            region: string;
+            /** Sharpe */
+            sharpe: number | null;
+            /** Status */
+            status: string | null;
+            /** Turnover */
+            turnover: number | null;
+            /** Type */
+            type: string | null;
+            /** Universe */
+            universe: string | null;
+        };
+        /** OsmosisPointsSaved */
+        OsmosisPointsSaved: {
+            /** Alphaid */
+            alphaId: string;
+            /** Osmosispoints */
+            osmosisPoints: number;
+        };
+        /** OsmosisPointsUpdate */
+        OsmosisPointsUpdate: {
+            /** Osmosispoints */
+            osmosisPoints: number;
+        };
+        /** OsmosisScope */
+        OsmosisScope: {
+            /** Alphas */
+            alphas: number;
+            /** Delay */
+            delay: number;
+            /** Pointsallocated */
+            pointsAllocated: number;
+            /** Region */
+            region: string;
+            /** Scalable */
+            scalable: boolean;
+        };
+        /** OtherPaymentRecord */
+        OtherPaymentRecord: {
+            /** Date */
+            date: string;
+            /** Description */
+            description: string;
+            /** Value */
+            value: number;
+        };
+        /** OtherPayments */
+        OtherPayments: {
+            /** Currency */
+            currency: string;
+            /** Records */
+            records: components["schemas"]["OtherPaymentRecord"][];
+            total: components["schemas"]["PaymentPeriod"];
         };
         /**
          * OutlineRequest
@@ -3790,6 +4437,24 @@ export interface components {
              * Format: date-time
              */
             start: string;
+        };
+        /** PaymentOverview */
+        PaymentOverview: {
+            base: components["schemas"]["BasePayments"];
+            other: components["schemas"]["OtherPayments"];
+        };
+        /** PaymentPeriod */
+        PaymentPeriod: {
+            /** End */
+            end?: string | null;
+            /** Regularalpha */
+            regularAlpha?: number | null;
+            /** Start */
+            start?: string | null;
+            /** Superalpha */
+            superAlpha?: number | null;
+            /** Value */
+            value?: number | null;
         };
         /** Period */
         Period: {
@@ -4302,6 +4967,8 @@ export interface components {
             alphaId: string | null;
             /** Color */
             color?: string | null;
+            /** Datasetids */
+            datasetIds?: string[];
             /** Drawdown */
             drawdown: number | null;
             /**
@@ -4328,6 +4995,11 @@ export interface components {
              * @default false
              */
             pending: boolean;
+            /**
+             * Powerpool
+             * @default false
+             */
+            powerPool: boolean;
             /** Prodcorrelation */
             prodCorrelation?: number | null;
             /**
@@ -4779,6 +5451,39 @@ export interface components {
             /** Universe */
             universe: string | null;
         };
+        /** Stage2BulkAccepted */
+        Stage2BulkAccepted: {
+            /** Outcomes */
+            outcomes: components["schemas"]["Stage2BulkOutcome"][];
+        };
+        /** Stage2BulkOutcome */
+        Stage2BulkOutcome: {
+            /** Alphaid */
+            alphaId: string;
+            /** Alphaidresult */
+            alphaIdResult?: string | null;
+            /** Recordid */
+            recordId: number;
+            /** Status */
+            status: string;
+        };
+        /** Stage2BulkRequest */
+        Stage2BulkRequest: {
+            /** Alphaids */
+            alphaIds: string[];
+            /** Task */
+            task: string;
+        };
+        /** Stage2TaskCreated */
+        Stage2TaskCreated: {
+            /** Task */
+            task: string;
+        };
+        /** Stage2TaskRequest */
+        Stage2TaskRequest: {
+            /** Cores */
+            cores: number;
+        };
         /** StatsItem */
         StatsItem: {
             /**
@@ -4897,8 +5602,12 @@ export interface components {
         SubmittedExpression: {
             /** Code */
             code: string;
+            /** Lastusedat */
+            lastUsedAt: string | null;
             /** Name */
             name: string;
+            /** Region */
+            region: string | null;
             /** Sources */
             sources: string[];
             /** Usedby */
@@ -4949,8 +5658,8 @@ export interface components {
             selectedNeutralizations: string[];
             /** Selecteduniverses */
             selectedUniverses: string[];
-            /** Selections */
-            selections: components["schemas"]["Recipe"][];
+            /** Selectionexpressions */
+            selectionExpressions: string[];
             /** Simulations */
             simulations: number;
             /** Testperiod */
@@ -4977,8 +5686,6 @@ export interface components {
             cores: number;
             /** Customcombos */
             customCombos?: components["schemas"]["Recipe"][];
-            /** Customselections */
-            customSelections?: components["schemas"]["Recipe"][];
             /**
              * Decay
              * @default 0
@@ -5009,6 +5716,8 @@ export interface components {
              * @default false
              */
             run: boolean;
+            /** Selectionexpressions */
+            selectionExpressions?: string[];
             /**
              * Selectionlimit
              * @default 30
@@ -5159,6 +5868,8 @@ export interface components {
             alphaId: string | null;
             /** Color */
             color?: string | null;
+            /** Datasetids */
+            datasetIds?: string[];
             /** Drawdown */
             drawdown: number | null;
             /**
@@ -5185,6 +5896,11 @@ export interface components {
              * @default false
              */
             pending: boolean;
+            /**
+             * Powerpool
+             * @default false
+             */
+            powerPool: boolean;
             /** Prodcorrelation */
             prodCorrelation?: number | null;
             /**
@@ -5434,6 +6150,20 @@ export interface components {
             problem?: string | null;
             tree?: components["schemas"]["TreeNode"] | null;
         };
+        /** ThemeArticle */
+        ThemeArticle: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** ThemeDataset */
+        ThemeDataset: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** ThreadScope */
         ThreadScope: {
             /** Delay */
@@ -5479,6 +6209,38 @@ export interface components {
             /** Used */
             used: number;
         };
+        /** TodaySubmissions */
+        TodaySubmissions: {
+            /** Alphas */
+            alphas: components["schemas"]["TodaySubmittedAlpha"][];
+            /** Regular */
+            regular: number;
+            /** Regularlimit */
+            regularLimit: number;
+            /** Resetsinseconds */
+            resetsInSeconds: number;
+            /** Superalpha */
+            superAlpha: number;
+            /** Superalphalimit */
+            superAlphaLimit: number;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** TodaySubmittedAlpha */
+        TodaySubmittedAlpha: {
+            /** Alphaid */
+            alphaId: string;
+            /** Datesubmitted */
+            dateSubmitted: string | null;
+            /** Name */
+            name: string | null;
+            /** Status */
+            status: string | null;
+            /** Type */
+            type: string | null;
+        };
         /**
          * TreeNode
          * @description One step of a template, as the Blocks view draws it. ``...`` is a name: an empty input.
@@ -5506,6 +6268,50 @@ export interface components {
         TreeRequest: {
             /** Text */
             text: string;
+        };
+        /** TruncationSweepPlan */
+        TruncationSweepPlan: {
+            /** Alphaid */
+            alphaId: string;
+            /** Expression */
+            expression: string;
+            /** Maxcores */
+            maxCores: number;
+            /** Maxtruncation */
+            maxTruncation: number;
+            /** Mintruncation */
+            minTruncation: number;
+            settings: components["schemas"]["DecaySweepSettings"];
+        };
+        /** TruncationSweepPreviewRequest */
+        TruncationSweepPreviewRequest: {
+            /** Alphaid */
+            alphaId: string;
+        };
+        /** TruncationSweepRequest */
+        TruncationSweepRequest: {
+            /** Alphaid */
+            alphaId: string;
+            /**
+             * Cores
+             * @default 8
+             */
+            cores: number;
+            /**
+             * Step
+             * @default 0.01
+             */
+            step: number;
+            /**
+             * Truncationfrom
+             * @default 0.01
+             */
+            truncationFrom: number;
+            /**
+             * Truncationto
+             * @default 0.08
+             */
+            truncationTo: number;
         };
         /**
          * Tuple4
@@ -5727,6 +6533,105 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_stage2_task_api_alphas_stage2_task_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stage2TaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage2TaskCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    simulate_stage2_bulk_api_alphas_stage2_task_simulate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stage2BulkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stage2BulkAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_stage2_task_api_alphas_stage2_task__task__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     summary_api_alphas_summary_get: {
         parameters: {
             query?: never;
@@ -5940,6 +6845,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrainPayload"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_alphas__alpha_id__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alpha_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlphaInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    simulate_alpha_api_alphas__alpha_id__simulate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alpha_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FocusSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSimulationAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -6715,6 +7686,116 @@ export interface operations {
             };
         };
     };
+    allocations_api_consultant_allocations_get: {
+        parameters: {
+            query?: {
+                region?: string | null;
+                delay?: number | null;
+                submitted_after?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OsmosisAllocations"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_osmosis_points_api_consultant_allocations__alpha_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alpha_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsmosisPointsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OsmosisPointsSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_consultant_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    themes_api_consultant_themes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsultantThemes"];
+                };
+            };
+        };
+    };
     options_api_evolution_lab_options_get: {
         parameters: {
             query?: never;
@@ -7115,6 +8196,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dataset_trials_api_lab_tasks__task_id__dataset_trials_get: {
+        parameters: {
+            query: {
+                dataset_id: string;
+            };
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[];
                 };
             };
             /** @description Validation Error */
@@ -7540,6 +8654,26 @@ export interface operations {
             };
         };
     };
+    ollama_status_api_llm_ollama_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaStatus"];
+                };
+            };
+        };
+    };
     list_prompts_api_llm_prompts_get: {
         parameters: {
             query?: never;
@@ -7607,6 +8741,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_overview_api_payments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOverview"];
                 };
             };
         };
@@ -8020,6 +9174,37 @@ export interface operations {
             };
         };
     };
+    simulation_record_api_simulations_records__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cancel_api_simulations__record_id__cancel_post: {
         parameters: {
             query?: never;
@@ -8194,6 +9379,7 @@ export interface operations {
         parameters: {
             query?: {
                 refresh?: boolean;
+                scope?: "REGULAR" | "SELECTION" | "COMBO";
             };
             header?: never;
             path?: never;
@@ -8526,6 +9712,26 @@ export interface operations {
             };
         };
     };
+    submissions_today_api_today_submissions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaySubmissions"];
+                };
+            };
+        };
+    };
     breaker_preview_api_tools_correlation_breaker_preview_post: {
         parameters: {
             query?: never;
@@ -8574,6 +9780,72 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedTask"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decay_sweep_preview_api_tools_decay_sweep_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecaySweepPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecaySweepPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decay_sweep_task_api_tools_decay_sweep_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecaySweepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8710,6 +9982,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    truncation_sweep_preview_api_tools_truncation_sweep_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TruncationSweepPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TruncationSweepPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    truncation_sweep_task_api_tools_truncation_sweep_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TruncationSweepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedTask"];
+                };
             };
             /** @description Validation Error */
             422: {

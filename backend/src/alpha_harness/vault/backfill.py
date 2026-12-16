@@ -60,6 +60,7 @@ RETURNS_CONCURRENCY = 4
 #: fifteen reading "0 of 15" until it is two thirds done, which looks like a hang -- and a
 #: rate-limited job *is* slow enough to be mistaken for one.
 RETURNS_PROGRESS_STEPS = 50
+RETURNS_NOTIFY_EVERY = 10
 
 #: Most alphas one sync lists: past any account's real count, so it is a guard, not a cap.
 IMPORT_LIMIT = 100_000
@@ -228,24 +229,40 @@ class Backfill:
             await self.tasks.update(task, detail="Listing SUBMITTED Alphas", progress=None)
             ids: list[str] = []
             offset = 0
+            before: datetime | None = None
             while True:
+                filters = [Filter("status", "!=", "UNSUBMITTED")]
+                if before is not None:
+                    filters.append(Filter("dateSubmitted", "<", before))
                 page = await self.endpoints.list_alphas(
                     AlphaQuery(
                         limit=PAGE,
                         offset=offset,
                         order="-dateSubmitted",
-                        filters=[Filter("status", "!=", "UNSUBMITTED")],
+                        filters=filters,
                     )
                 )
                 results = page.get("results") or []
                 alphas = [Alpha.model_validate(raw) for raw in results]
+                alphas = await self._with_selection_expressions(alphas)
                 await self.vault.save_alphas(alphas)
                 # A region-agnostic parent has no PnL of its own: its submitted children do.
                 ids.extend(a.id for a in alphas if a.type != SimulationType.RA_PARENT)
+                ids = list(dict.fromkeys(ids))
                 await self.tasks.update(task, detail=f"Listed {len(ids)} SUBMITTED Alphas")
                 if len(results) < PAGE:
                     break
                 offset += PAGE
+                if offset > MAX_OFFSET:
+                    oldest = alphas[-1].date_submitted
+                    if oldest is None:
+                        log.warning("vault.submitted_sync_missing_date", offset=offset)
+                        break
+                    bound = oldest + timedelta(seconds=1)
+                    if before is not None and bound >= before:
+                        log.warning("vault.submitted_sync_window_stuck", offset=offset)
+                        break
+                    before, offset = bound, 0
 
             # A simulated series never changes, so one already stored is not fetched again.
             missing = await self.vault.lacking_series(ids)
@@ -282,6 +299,18 @@ class Backfill:
         imported = 0
         try:
             imported = await self._import_alphas(task, since=since)
+            missing = await self.vault.missing_selection_ids()
+            failed = await self.fetch_each(
+                task,
+                missing,
+                self._fetch_selection_expression,
+                what="Fetching SuperAlpha selection expressions",
+            )
+            if failed:
+                raise RuntimeError(
+                    f"Could not fetch selection expressions for {len(failed)} SuperAlphas. "
+                    "Sync again to retry."
+                )
             await self.tasks.finish(task)
             self.last = {"state": "done", "imported": imported, "finishedAt": _now()}
             log.info("vault.backfill_done", alphas=imported)
@@ -327,6 +356,7 @@ class Backfill:
                 break
 
             alphas = [Alpha.model_validate(raw) for raw in results]
+            alphas = await self._with_selection_expressions(alphas)
             await self.vault.save_alphas(alphas)
             # Reported on failure too, so "stopped after 1,050" is visible, not just "stopped".
             imported += len(alphas)
@@ -353,6 +383,14 @@ class Backfill:
                 before, offset = bound, 0
 
         return imported
+
+    async def _fetch_selection_expression(self, alpha_id: str) -> int:
+        alpha = await self.endpoints.get_alpha(alpha_id)
+        if alpha.type != SimulationType.SUPER or not alpha.selection or not alpha.selection.code:
+            log.warning("vault.selection_missing", alpha_id=alpha_id)
+            return 0
+        await self.vault.save_alpha(alpha)
+        return 1
 
     async def fetch_returns(self, alpha_id: str) -> int:
         """Fetch and store one alpha's daily PnL and turnover.
@@ -395,12 +433,24 @@ class Backfill:
         task.add_done_callback(self._background.discard)
 
     async def _fetch_each(self, alpha_ids: list[str]) -> None:
+        updated = 0
         for alpha_id in alpha_ids:
             try:
-                await self.fetch_returns(alpha_id)
+                updated += bool(await self.fetch_returns(alpha_id))
             # One alpha's series failing must not abandon the rest.
             except Exception as exc:  # noqa: BLE001
                 log.warning("vault.returns_failed", alpha_id=alpha_id, error=str(exc)[:160])
+            if updated >= RETURNS_NOTIFY_EVERY:
+                await self._notify_returns_stored(updated)
+                updated = 0
+        await self._notify_returns_stored(updated)
+
+    async def _notify_returns_stored(self, count: int) -> None:
+        if count:
+            try:
+                await self.on_stored({"stored": True, "returnsUpdated": count})
+            except Exception:
+                log.warning("vault.returns_notify_failed", count=count, exc_info=True)
 
     async def capture(self, alpha_id: str) -> None:
         """Record one alpha as soon as its simulation finishes. Returns once it is stored.
@@ -461,6 +511,7 @@ class Backfill:
                     break
             complete = list(found.values())
             if complete:
+                complete = await self._with_selection_expressions(complete)
                 await self.vault.save_alphas(complete)
         # Anything the page could not provide is read one by one below.
         except Exception:
@@ -494,6 +545,31 @@ class Backfill:
         if follow and children:
             log.info("vault.capture_children", parents=len(complete), children=len(children))
             await self._capture_batch(children, follow=False)
+
+    async def _with_selection_expressions(self, alphas: list[Alpha]) -> list[Alpha]:
+        """Fill selections omitted from list responses before writing SuperAlphas locally."""
+        missing = [
+            alpha
+            for alpha in alphas
+            if alpha.type == SimulationType.SUPER
+            and (alpha.selection is None or not alpha.selection.code)
+        ]
+        if not missing:
+            return alphas
+
+        gate = asyncio.Semaphore(CAPTURE_CONCURRENCY)
+
+        async def complete(alpha: Alpha) -> Alpha:
+            async with gate:
+                full = await self.endpoints.get_alpha(alpha.id)
+            if not full.selection or not full.selection.code:
+                log.warning("vault.selection_missing", alpha_id=alpha.id)
+                return alpha
+            return alpha.model_copy(update={"selection": full.selection})
+
+        fetched = await asyncio.gather(*(complete(alpha) for alpha in missing))
+        completed = {alpha.id: alpha for alpha in fetched}
+        return [completed.get(alpha.id, alpha) for alpha in alphas]
 
     async def _capture_one(self, alpha_id: str) -> Alpha | None:
         try:

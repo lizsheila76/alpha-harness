@@ -50,6 +50,7 @@ export function SubmitAlphaButton({
       setConfirmOpen(false)
       toast.success(`BRAIN submitted ${alphaId}`)
       void queryClient.invalidateQueries({ queryKey: ['pool'] })
+      void queryClient.invalidateQueries({ queryKey: ['submissions', 'today'] })
       void queryClient.invalidateQueries({ queryKey: ['alpha', alphaId] })
       void queryClient.invalidateQueries({ queryKey: ['submittable-alphas'] })
       void queryClient.invalidateQueries({ queryKey: ['portfolio'] })
@@ -139,6 +140,23 @@ export function AlphaActionsMenu({ alphaId }: { alphaId: string }) {
           label: 'Settings Sampler',
           onClick: () =>
             void navigate({ to: '/tools/settings-sampler', search: { alpha: alphaId } }),
+        },
+        {
+          label: 'Decay Sweep',
+          onClick: () => void navigate({ to: '/tools/decay-sweep', search: { alpha: alphaId } }),
+        },
+        {
+          label: 'Truncation Sweep',
+          onClick: () =>
+            void navigate({ to: '/tools/truncation-sweep', search: { alpha: alphaId } }),
+        },
+        {
+          label: 'Focused Simulation',
+          onClick: () =>
+            void navigate({
+              to: '/tools/focused-simulation/$alphaId',
+              params: { alphaId },
+            }),
         },
       ]}
     />

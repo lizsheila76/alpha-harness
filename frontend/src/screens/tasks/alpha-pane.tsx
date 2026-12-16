@@ -21,8 +21,10 @@ import { useLive } from '@/lib/live'
 import { BRAIN_ALPHA_URL } from '@/screens/pool/api'
 import { labTasks, type RankedAlpha } from '@/screens/tasks/api'
 import { setting } from '@/screens/tasks/columns'
+import { type ConfidenceScore, confidenceScores } from '@/screens/tasks/confidence-score'
 import { type PowerPoolRow, powerPoolTone, usePowerPool } from '@/screens/tasks/power-pool'
 import { Button, ErrorNotice, LINK, Notice, Panel, Progress } from '@/ui/kit'
+import { Select } from '@/ui/overlay'
 import { type Column, DataTable, type Sort } from '@/ui/table'
 
 const WORKFLOW = 'power-pool-workflow'
@@ -58,8 +60,16 @@ function comparePool(
   b: RankedAlpha,
   sort: Sort,
   by: ReadonlyMap<string, PowerPoolRow>,
+  scores: ReadonlyMap<string, ConfidenceScore>,
   compare: (a: RankedAlpha, b: RankedAlpha, sort: Sort) => number,
 ): number {
+  if (sort.key === 'confidenceScore') {
+    const x = (a.alphaId ? scores.get(a.alphaId)?.value : null) ?? null
+    const y = (b.alphaId ? scores.get(b.alphaId)?.value : null) ?? null
+    if (x == null) return y == null ? 0 : 1
+    if (y == null) return -1
+    return sort.desc ? y - x : x - y
+  }
   if (sort.key !== 'poolCorrelation') return compare(a, b, sort)
   const pick = (r: RankedAlpha) => (r.alphaId ? by.get(r.alphaId)?.correlation : null) ?? null
   const x = pick(a)
@@ -145,6 +155,11 @@ export function AlphaPane({
   onOpenAlpha,
   activeAlphaId,
   regionFilter,
+  datasetNames,
+  datasetIds,
+  datasetTaskId,
+  showConfidenceScore = false,
+  scoreCohortMayBePartial = false,
 }: {
   title: string
   rows: RankedAlpha[]
@@ -165,9 +180,30 @@ export function AlphaPane({
   activeAlphaId?: string | null
   /** Filter rows by region. If null, show all regions. */
   regionFilter?: string | null
+  /** Friendly names for dataset IDs used by the rows. */
+  datasetNames?: Record<string, string>
+  /** Datasets selected for this task, available before lazy membership is loaded. */
+  datasetIds?: string[]
+  /** When set, look up row membership only after a dataset is selected. */
+  datasetTaskId?: number
+  /** Show the task-scoped, percentile-based Confidence Score. */
+  showConfidenceScore?: boolean
+  /** The task result response reached its cap, so the percentile cohort may be partial. */
+  scoreCohortMayBePartial?: boolean
 }) {
   const [showAll, setShowAll] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [datasetFilter, setDatasetFilter] = useState<string | null>(null)
+  const datasetMatches = useQuery({
+    queryKey: ['lab-tasks', datasetTaskId, 'dataset-trials', datasetFilter],
+    queryFn: () => {
+      if (datasetTaskId == null || datasetFilter == null) {
+        throw new Error('Dataset filter is not active.')
+      }
+      return labTasks.datasetTrials(datasetTaskId, datasetFilter)
+    },
+    enabled: datasetTaskId != null && datasetFilter != null,
+  })
   const [viewedIds, setViewedIds] = useState(readViewedAlphaIds)
   const saveViewedIds = (next: Set<string>) => {
     setViewedIds(next)
@@ -191,14 +227,33 @@ export function AlphaPane({
   const clean = useMemo(() => unsubmitted.filter(isClean), [unsubmitted])
   const cleanIds = useMemo(() => clean.map((r) => r.alphaId), [clean])
   const pool = usePowerPool(cleanIds)
+  const scoreById = useMemo(
+    () => (showConfidenceScore ? confidenceScores(rows, pool.by) : new Map()),
+    [rows, pool.by, showConfidenceScore],
+  )
   const survivors = useMemo(
     () => clean.filter((r) => passesPool(pool.by.get(r.alphaId))),
     [clean, pool.by],
   )
+  const datasetOptions = useMemo(() => {
+    const ids = new Set(datasetIds ?? rows.flatMap((r) => r.datasetIds ?? []))
+    return [...ids]
+      .sort((a, b) => (datasetNames?.[a] ?? a).localeCompare(datasetNames?.[b] ?? b))
+      .map((id) => ({ value: id, label: datasetNames?.[id] ?? id }))
+  }, [rows, datasetIds, datasetNames])
   const filtered = useMemo(() => {
-    if (!regionFilter) return rows
-    return rows.filter((r) => setting(r, 'region') === regionFilter)
-  }, [rows, regionFilter])
+    let next = rows
+    if (regionFilter) next = next.filter((r) => setting(r, 'region') === regionFilter)
+    if (datasetFilter) {
+      if (datasetTaskId != null) {
+        const matchingTrials = new Set(datasetMatches.data ?? [])
+        next = next.filter((r) => matchingTrials.has(r.trialId))
+      } else {
+        next = next.filter((r) => r.datasetIds?.includes(datasetFilter))
+      }
+    }
+    return next
+  }, [rows, regionFilter, datasetFilter, datasetTaskId, datasetMatches.data])
   const filteredUnsubmitted = useMemo(() => filtered.filter(isUnsubmitted), [filtered])
   const filteredClean = useMemo(() => filteredUnsubmitted.filter(isClean), [filteredUnsubmitted])
   const filteredCleanIds = useMemo(() => filteredClean.map((r) => r.alphaId), [filteredClean])
@@ -209,8 +264,11 @@ export function AlphaPane({
   )
   const shown = showAll ? filtered : filteredSurvivors
   const sorted = useMemo(
-    () => [...shown].sort((a, b) => comparePool(a, b, sort, regionFilter ? filteredPool.by : pool.by, compare)),
-    [shown, sort, pool.by, filteredPool.by, compare, regionFilter],
+    () =>
+      [...shown].sort((a, b) =>
+        comparePool(a, b, sort, regionFilter ? filteredPool.by : pool.by, scoreById, compare),
+      ),
+    [shown, sort, pool.by, filteredPool.by, scoreById, compare, regionFilter],
   )
 
   const refresh = () => Promise.all([onRefresh?.(), cleanIds.length ? pool.refresh() : null])
@@ -247,12 +305,18 @@ export function AlphaPane({
     else return
     void onRefresh?.()
   })
-  // The rows on show, top first: BRAIN's hourly limit means the ones read first come back first.
-  const unchecked = sorted.flatMap((r) =>
-    isUnsubmitted(r) && r.prodCorrelation == null ? [r.alphaId] : [],
+  // Check only the rows currently shown: active filters and the Show All/Power Pool view.
+  const unchecked = useMemo(
+    () => sorted.flatMap((r) => (isUnsubmitted(r) && r.prodCorrelation == null ? [r.alphaId] : [])),
+    [sorted],
+  )
+  const refreshable = useMemo(
+    () => sorted.flatMap((r) => (isUnsubmitted(r) ? [r.alphaId] : [])),
+    [sorted],
   )
   const checkProd = useMutation({
-    mutationFn: () => labTasks.prodCorrelation(unchecked),
+    mutationFn: (refreshExisting: boolean) =>
+      labTasks.prodCorrelation(refreshExisting ? refreshable : unchecked, refreshExisting),
     onError: (e) =>
       toast.error('Could not start the Production Correlation check', {
         description: errorMessage(e),
@@ -301,6 +365,64 @@ export function AlphaPane({
       },
       ...columns(),
     ]
+    if (showConfidenceScore) {
+      own.push({
+        key: 'confidenceScore',
+        header: (
+          <span
+            title={`30% After-Cost Sharpe + 25% Test Sharpe + 15% Margin + 10% lower Turnover + 20% Return/Drawdown. Percentiles are computed within this task and the same region, delay and universe. This is a relative confidence indicator, not submission approval.${
+              scoreCohortMayBePartial
+                ? ' The task result response reached its 2,000-row cap, so the cohort may be partial.'
+                : ''
+            }`}
+          >
+            Confidence Score
+          </span>
+        ),
+        width: 'minmax(132px,1fr)',
+        align: 'right',
+        sortable: true,
+        cell: (r) => {
+          const found = r.alphaId ? scoreById.get(r.alphaId) : undefined
+          if (!found || found.status === 'excluded') return DASH
+          if (found.status === 'pending') {
+            return (
+              <span
+                className="text-ink-subtle"
+                title="Power Pool correlation is unmeasured or pending."
+              >
+                Pending
+              </span>
+            )
+          }
+          if (found.status === 'blocked') {
+            return (
+              <span
+                className="text-pnl-negative-text"
+                title="Power Pool correlation blocks this Alpha."
+              >
+                Blocked
+              </span>
+            )
+          }
+          if (found.status === 'incomplete') {
+            return (
+              <span className="text-status-warning" title={found.detail}>
+                Incomplete
+              </span>
+            )
+          }
+          return (
+            <span
+              className="inline-flex items-center justify-end gap-1.5"
+              title={`Relative to ${found.cohortSize} score-complete candidates in this market.`}
+            >
+              <span className="num">{found.value.toFixed(1)}</span>
+            </span>
+          )
+        },
+      })
+    }
     if (!pool.found) return own
     const at = own.findIndex((c) => c.key === poolColumnAfter)
     const cut = at === -1 ? own.length : at + 1
@@ -324,6 +446,15 @@ export function AlphaPane({
           >
             <RefreshCwIcon className={cn((refreshing || pool.refreshing) && 'animate-spin')} />
           </Button>
+          {datasetOptions.length > 0 && (
+            <Select
+              value={datasetFilter ?? ''}
+              onChange={(value) => setDatasetFilter(value || null)}
+              items={[{ value: '', label: 'All datasets' }, ...datasetOptions]}
+              label="Filter by dataset"
+              className="max-w-48"
+            />
+          )}
           <Button
             size="sm"
             variant={showAll ? 'primary' : 'secondary'}
@@ -353,16 +484,28 @@ export function AlphaPane({
               Stop
             </Button>
           ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={unchecked.length === 0 || running}
-              loading={checkProd.isPending}
-              onClick={() => checkProd.mutate()}
-              title={`Asks BRAIN for the ${fmt.int(unchecked.length)} shown without one, top of the table first. BRAIN allows only so many of these checks an hour, so a long list takes hours. No simulation quota.`}
-            >
-              Check Production Correlation
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={unchecked.length === 0 || running}
+                loading={checkProd.isPending && !checkProd.variables}
+                onClick={() => checkProd.mutate(false)}
+                title={`Asks BRAIN for the ${fmt.int(unchecked.length)} shown without one, top of the table first. BRAIN allows only so many of these checks an hour, so a long list takes hours. No simulation quota.`}
+              >
+                Check Missing Correlations
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={refreshable.length === 0 || running}
+                loading={checkProd.isPending && checkProd.variables === true}
+                onClick={() => checkProd.mutate(true)}
+                title={`Re-asks BRAIN for every one of the ${fmt.int(refreshable.length)} shown unsubmitted Alphas, even if a value is already stored. This can take hours because of BRAIN's hourly limit. No simulation quota.`}
+              >
+                Refresh Correlations
+              </Button>
+            </>
           )}
           {running ? (
             <div className="flex w-52 flex-col gap-1">
@@ -422,8 +565,14 @@ export function AlphaPane({
         }
         sort={sort}
         onSort={onSort}
-        loading={(loading ?? false) || (!showAll && cleanIds.length > 0 && pool.pending)}
-        error={error}
+        loading={
+          (loading ?? false) ||
+          (!showAll && cleanIds.length > 0 && pool.pending) ||
+          (datasetTaskId != null && datasetFilter != null && datasetMatches.isPending)
+        }
+        error={
+          datasetTaskId != null && datasetFilter != null ? (datasetMatches.error ?? error) : error
+        }
         maxHeight="70vh"
         empty={
           showAll || rows.length === 0
